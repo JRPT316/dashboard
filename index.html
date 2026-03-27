@@ -1,0 +1,1286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>ByteRaptor — Learning Dashboard</title>
+<meta name="description" content="ByteRaptor Learning Dashboard — Track skills, tasks, streaks and progress. Offline-first PWA.">
+<meta name="theme-color" content="#04000f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="BR Dashboard">
+<link rel="manifest" href="manifest.json">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Space+Mono:wght@400;700&family=Barlow+Condensed:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+/* ═══════════════════════════════════════════
+   TOKENS
+═══════════════════════════════════════════ */
+:root{
+  --void:    #04000f;
+  --deep:    #08001a;
+  --panel:   rgba(10,2,28,0.90);
+  --panelb:  rgba(16,4,38,0.95);
+  --ac:      #64ffda;
+  --ac2:     #00bfa5;
+  --ac3:     #1de9b6;
+  --adim:    rgba(100,255,218,0.08);
+  --aglow:   rgba(100,255,218,0.30);
+  --aborder: rgba(100,255,218,0.16);
+  --gold:    #f0a500;
+  --purple:  #bb86fc;
+  --red:     #ff6b6b;
+  --blue:    #6495ed;
+  --white:   #e8fff8;
+  --dim:     rgba(180,240,220,0.60);
+  --muted:   rgba(100,200,170,0.35);
+  --border:  rgba(100,255,218,0.11);
+  --input:   rgba(4,0,15,0.78);
+  --ff-d:    'Bebas Neue', sans-serif;
+  --ff-b:    'Barlow Condensed', sans-serif;
+  --ff-m:    'Space Mono', monospace;
+  --ease:    cubic-bezier(0.23,1,0.32,1);
+  --r:       13px;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+html,body{min-height:100%;background:var(--void);font-family:var(--ff-b);color:var(--white);overflow-x:hidden;}
+
+/* ── Background ── */
+.bg{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;}
+.bg::before{
+  content:'';position:absolute;inset:0;
+  background:
+    radial-gradient(ellipse 70% 50% at 10% 10%, rgba(100,255,218,0.10) 0%,transparent 55%),
+    radial-gradient(ellipse 50% 60% at 90% 90%, rgba(100,255,218,0.07) 0%,transparent 50%),
+    radial-gradient(ellipse 40% 40% at 50% 45%, rgba(240,165,0,0.04)    0%,transparent 60%);
+  animation:meshPulse 18s ease-in-out infinite alternate;
+}
+.bg::after{
+  content:'';position:absolute;inset:0;
+  background:repeating-linear-gradient(0deg,transparent 0,transparent 3px,rgba(100,255,218,0.015) 3px,rgba(100,255,218,0.015) 4px);
+}
+canvas#ptx{position:absolute;inset:0;opacity:.35;}
+.orb{position:absolute;border-radius:50%;filter:blur(88px);pointer-events:none;animation:orbDrift linear infinite;}
+.o1{width:420px;height:420px;top:-110px;right:-80px;background:radial-gradient(circle,rgba(100,255,218,0.12),transparent 70%);animation-duration:24s;}
+.o2{width:300px;height:300px;bottom:-70px;left:-50px;background:radial-gradient(circle,rgba(240,165,0,0.08),transparent 70%);animation-duration:30s;animation-delay:-11s;}
+.o3{width:220px;height:220px;top:42%;left:58%;background:radial-gradient(circle,rgba(187,134,252,0.06),transparent 70%);animation-duration:19s;animation-delay:-6s;}
+@keyframes meshPulse{0%{opacity:.7;transform:scale(1);}100%{opacity:1;transform:scale(1.04);}}
+@keyframes orbDrift{0%{opacity:0;transform:scale(.8);}15%{opacity:1;}85%{opacity:1;}100%{opacity:0;transform:scale(1.3) translate(18px,-28px);}}
+
+/* ── Cursor ── */
+.cur-r{position:fixed;width:28px;height:28px;border:1.5px solid var(--ac);border-radius:50%;pointer-events:none;z-index:9999;top:0;left:0;will-change:transform;opacity:.55;transition:width .18s var(--ease),height .18s var(--ease);display:none;}
+.cur-d{position:fixed;width:5px;height:5px;background:var(--ac);border-radius:50%;pointer-events:none;z-index:9999;top:0;left:0;transform:translate(-50%,-50%);box-shadow:0 0 8px var(--aglow);display:none;}
+
+/* ── App Layout ── */
+#app{position:relative;z-index:1;min-height:100vh;display:flex;flex-direction:column;}
+
+/* ── Top Bar ── */
+.topbar{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:11px 22px;
+  background:var(--panelb);border:1px solid var(--border);
+  border-radius:0 0 var(--r) var(--r);
+  backdrop-filter:blur(22px) saturate(160%);
+  -webkit-backdrop-filter:blur(22px) saturate(160%);
+  position:sticky;top:0;z-index:50;
+  box-shadow:0 4px 40px rgba(100,255,218,0.06);
+  animation:slideDown .5s var(--ease) both;
+}
+@keyframes slideDown{from{opacity:0;transform:translateY(-14px);}to{opacity:1;transform:translateY(0);}}
+.brand{display:flex;align-items:center;gap:10px;}
+.brand-icon{
+  width:34px;height:34px;
+  background:linear-gradient(135deg,var(--ac),var(--purple));
+  border-radius:9px;display:flex;align-items:center;justify-content:center;
+  font-family:var(--ff-d);font-size:16px;color:var(--void);
+  font-weight:900;letter-spacing:.05em;
+  box-shadow:0 0 14px var(--aglow);
+}
+.brand-name{font-family:var(--ff-d);font-size:18px;letter-spacing:.12em;color:var(--ac);text-shadow:0 0 18px var(--aglow);}
+.brand-sub{font-family:var(--ff-m);font-size:8px;color:var(--muted);letter-spacing:.09em;}
+.topbar-right{display:flex;gap:7px;align-items:center;flex-wrap:wrap;}
+.pill{padding:3px 10px;background:var(--adim);border:1px solid var(--aborder);border-radius:20px;font-family:var(--ff-m);font-size:8px;color:var(--muted);letter-spacing:.06em;}
+.icon-btn{background:none;border:1px solid var(--border);border-radius:8px;padding:5px 9px;cursor:pointer;font-size:14px;color:var(--dim);transition:all .2s;letter-spacing:0;}
+.icon-btn:hover{background:var(--adim);border-color:var(--aborder);color:var(--ac);}
+.icon-btn.on{color:var(--ac);}
+#phase-badge{padding:4px 12px;background:rgba(100,255,218,0.08);border:1px solid rgba(100,255,218,0.2);border-radius:20px;font-family:var(--ff-m);font-size:9px;color:var(--ac);letter-spacing:.06em;cursor:pointer;transition:all .2s;}
+#phase-badge:hover{background:rgba(100,255,218,0.14);box-shadow:0 0 14px var(--aglow);}
+
+/* ── Nav Tabs ── */
+.nav{
+  display:flex;gap:4px;padding:5px;
+  background:var(--panel);border:1px solid var(--border);
+  border-radius:var(--r);margin:14px 16px 0;
+  backdrop-filter:blur(20px);
+  animation:fadeUp .6s .1s var(--ease) both;
+  overflow-x:auto;scrollbar-width:none;
+}
+.nav::-webkit-scrollbar{display:none;}
+@keyframes fadeUp{from{opacity:0;transform:translateY(12px);}to{opacity:1;transform:translateY(0);}}
+.tab{
+  flex-shrink:0;padding:9px 16px;
+  background:transparent;border:1px solid transparent;
+  border-radius:9px;cursor:pointer;
+  font-family:var(--ff-b);font-size:13px;font-weight:600;
+  color:var(--dim);letter-spacing:.06em;
+  transition:all .3s var(--ease);
+  display:flex;align-items:center;gap:5px;white-space:nowrap;
+}
+.tab .tab-icon{font-size:14px;transition:transform .3s var(--ease);}
+.tab:hover{color:var(--ac);background:rgba(100,255,218,0.05);}
+.tab.active{
+  color:var(--ac);
+  background:linear-gradient(135deg,rgba(100,255,218,0.12),rgba(0,191,165,0.08));
+  border-color:rgba(100,255,218,0.24);
+  box-shadow:0 0 20px rgba(100,255,218,0.10),inset 0 1px 0 rgba(100,255,218,0.12);
+  text-shadow:0 0 10px var(--aglow);
+}
+.tab.active .tab-icon{transform:scale(1.22);filter:drop-shadow(0 0 5px var(--aglow));}
+
+/* ── Main Content ── */
+.main-wrap{padding:16px 16px 60px;flex:1;}
+main{display:none;animation:fadeUp .4s var(--ease) both;}
+main.active{display:block;}
+
+/* ── Glass Card ── */
+.card{
+  background:var(--panel);
+  border:1px solid var(--border);
+  border-radius:18px;
+  backdrop-filter:blur(22px) saturate(160%);
+  -webkit-backdrop-filter:blur(22px) saturate(160%);
+  box-shadow:0 0 50px rgba(100,255,218,0.04),0 20px 50px rgba(0,0,0,.5),
+             inset 0 1px 0 rgba(100,255,218,0.06);
+  overflow:hidden;
+  margin-bottom:14px;
+  transition:box-shadow .3s;
+  position:relative;
+}
+.card::after{
+  content:'';position:absolute;top:0;left:0;right:0;height:1px;
+  background:linear-gradient(to right,var(--ac),rgba(100,255,218,0.2),transparent);
+  opacity:.5;
+}
+.card:hover{box-shadow:0 0 70px rgba(100,255,218,0.06),0 20px 50px rgba(0,0,0,.5);}
+.card-hdr{
+  padding:14px 18px 10px;
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:9px;
+  background:linear-gradient(to right,rgba(100,255,218,0.06),transparent);
+}
+.card-hico{width:28px;height:28px;background:var(--adim);border:1px solid var(--aborder);border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:14px;}
+.card-title{font-family:var(--ff-d);font-size:14px;letter-spacing:.1em;color:var(--ac);text-shadow:0 0 10px var(--aglow);}
+.card-sub{font-family:var(--ff-m);font-size:8.5px;color:var(--muted);}
+.card-body{padding:16px 18px;}
+
+/* ── Stat Grid ── */
+.stats-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px;}
+@media(max-width:560px){.stats-grid{grid-template-columns:1fr 1fr;}}
+.stat{
+  background:rgba(4,0,15,0.55);
+  border:1px solid var(--border);
+  border-radius:11px;padding:13px 11px;
+  text-align:center;transition:all .3s;
+}
+.stat:hover{border-color:var(--aborder);}
+.stat-lbl{font-family:var(--ff-m);font-size:8px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;margin-bottom:4px;}
+.stat-val{font-family:var(--ff-d);font-size:24px;letter-spacing:.05em;color:var(--ac);}
+.stat-val.gold{color:var(--gold);}
+.stat-val.purple{color:var(--purple);}
+.stat-val.red{color:var(--red);}
+.stat-sub{font-family:var(--ff-m);font-size:7.5px;color:var(--muted);margin-top:2px;}
+
+/* ── Inputs ── */
+input[type=text],input[type=range],select,textarea{
+  background:var(--input);
+  border:1px solid var(--aborder);
+  border-radius:8px;color:var(--white);
+  font-family:var(--ff-b);font-size:13px;
+  outline:none;caret-color:var(--ac);
+  transition:border-color .2s,box-shadow .2s;
+}
+input[type=text],select{padding:10px 14px;width:100%;}
+input[type=text]:focus,select:focus{border-color:var(--ac);box-shadow:0 0 0 2px var(--adim);}
+input[type=text]::placeholder{color:var(--muted);font-style:italic;}
+select option{background:var(--deep);}
+input[type=range]{width:100%;accent-color:var(--ac);background:transparent;border:none;padding:0;}
+
+/* ── Buttons ── */
+.btn{
+  padding:9px 18px;border-radius:9px;border:none;cursor:pointer;
+  font-family:var(--ff-b);font-size:13px;font-weight:600;letter-spacing:.06em;
+  transition:all .25s var(--ease);
+  display:inline-flex;align-items:center;gap:6px;
+}
+.btn-ac{background:linear-gradient(135deg,rgba(100,255,218,0.18),rgba(0,191,165,0.12));border:1px solid rgba(100,255,218,0.30);color:var(--ac);}
+.btn-ac:hover{box-shadow:0 0 22px var(--aglow);border-color:var(--ac);transform:translateY(-1px);}
+.btn-ghost{background:rgba(255,255,255,0.05);border:1px solid var(--border);color:var(--dim);}
+.btn-ghost:hover{background:rgba(255,255,255,0.09);color:var(--white);}
+.btn-sm{padding:6px 12px;font-size:11px;}
+.btn-danger{background:rgba(255,107,107,0.10);border:1px solid rgba(255,107,107,0.22);color:var(--red);}
+.btn-danger:hover{box-shadow:0 0 14px rgba(255,107,107,0.25);}
+
+/* ── TODO ── */
+.add-row{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;}
+.add-row input{flex:1;min-width:160px;}
+.add-row select{width:140px;flex-shrink:0;}
+.todo-item{
+  display:flex;align-items:center;gap:10px;
+  padding:10px 14px;
+  background:rgba(4,0,15,0.55);
+  border:1px solid var(--border);
+  border-radius:10px;margin-bottom:6px;
+  transition:all .25s;
+}
+.todo-item:hover{border-color:var(--aborder);}
+.todo-item.done{opacity:.5;}
+.todo-check{
+  width:18px;height:18px;border:1.5px solid var(--aborder);
+  border-radius:5px;flex-shrink:0;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  transition:all .2s;
+}
+.todo-check.checked{background:var(--ac);border-color:var(--ac);color:var(--void);font-size:10px;}
+.todo-check.checked::after{content:'✓';}
+.todo-text{flex:1;font-size:13px;color:var(--white);}
+.todo-item.done .todo-text{text-decoration:line-through;color:var(--muted);}
+.tag{padding:2px 9px;border-radius:12px;font-family:var(--ff-m);font-size:8px;letter-spacing:.06em;flex-shrink:0;}
+.tag-phase1{background:rgba(100,255,218,0.1);border:1px solid rgba(100,255,218,0.2);color:var(--ac);}
+.tag-phase2{background:rgba(100,149,237,0.1);border:1px solid rgba(100,149,237,0.2);color:var(--blue);}
+.tag-phase3{background:rgba(240,165,0,0.1);border:1px solid rgba(240,165,0,0.2);color:var(--gold);}
+.tag-personal{background:rgba(187,134,252,0.1);border:1px solid rgba(187,134,252,0.2);color:var(--purple);}
+.tag-byteraptpr{background:rgba(100,255,218,0.1);border:1px solid rgba(100,255,218,0.2);color:var(--ac);}
+.todo-del{background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px;padding:2px 5px;transition:color .15s;flex-shrink:0;}
+.todo-del:hover{color:var(--red);}
+.empty-state{padding:32px;text-align:center;color:var(--muted);font-size:13px;}
+.empty-state .e-icon{font-size:32px;margin-bottom:8px;}
+
+/* ── Progress Bars ── */
+.prog-item{margin-bottom:12px;}
+.prog-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;}
+.prog-name{font-family:var(--ff-b);font-size:13px;color:var(--dim);}
+.prog-pct{font-family:var(--ff-d);font-size:16px;color:var(--ac);}
+.prog-track{height:5px;background:rgba(255,255,255,.05);border-radius:3px;overflow:hidden;}
+.prog-fill{height:100%;border-radius:3px;transition:width .6s var(--ease);}
+
+/* ── Skill cards ── */
+.skill-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;}
+.skill-card{
+  background:rgba(4,0,15,0.55);border:1px solid var(--border);
+  border-radius:11px;padding:13px;transition:all .3s;
+}
+.skill-card:hover{border-color:var(--aborder);transform:translateY(-2px);}
+.skill-name{font-family:var(--ff-b);font-size:13px;font-weight:600;color:var(--white);margin-bottom:6px;}
+.skill-pct-lbl{font-family:var(--ff-d);font-size:20px;margin-bottom:4px;}
+.skill-phase-lbl{font-family:var(--ff-m);font-size:8px;color:var(--muted);margin-top:5px;}
+
+/* ── Timetable ── */
+.tt-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;overflow-x:auto;}
+.tt-day-col{min-width:72px;}
+.tt-day-hdr{
+  font-family:var(--ff-d);font-size:13px;letter-spacing:.08em;
+  text-align:center;padding:8px 4px;
+  background:rgba(4,0,15,0.55);border:1px solid var(--border);
+  border-radius:8px 8px 0 0;color:var(--dim);
+  margin-bottom:4px;
+}
+.tt-day-hdr.today{color:var(--ac);border-color:var(--aborder);text-shadow:0 0 8px var(--aglow);}
+.time-block{
+  min-height:58px;padding:7px;border-radius:8px;
+  font-family:var(--ff-m);font-size:8px;line-height:1.4;
+  cursor:pointer;transition:all .2s;margin-bottom:4px;
+  display:flex;align-items:center;justify-content:center;text-align:center;
+}
+.time-block.empty{background:rgba(4,0,15,0.4);border:1px dashed rgba(100,255,218,0.1);color:var(--muted);}
+.time-block.empty:hover{border-color:rgba(100,255,218,0.3);background:rgba(100,255,218,0.04);}
+.time-block.filled{background:rgba(100,255,218,0.08);border:1px solid rgba(100,255,218,0.18);color:var(--white);}
+.time-block.filled.gold{background:rgba(240,165,0,0.10);border-color:rgba(240,165,0,0.22);color:var(--gold);}
+.time-block.filled.purple{background:rgba(187,134,252,0.10);border-color:rgba(187,134,252,0.22);color:var(--purple);}
+.time-block.filled.green{background:rgba(100,255,218,0.10);border-color:rgba(100,255,218,0.24);color:var(--ac);}
+
+/* ── Calendar ── */
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-bottom:14px;}
+.cal-day-name{font-family:var(--ff-m);font-size:9px;color:var(--muted);text-align:center;padding:5px;}
+.cal-day{
+  aspect-ratio:1;border-radius:8px;display:flex;align-items:center;justify-content:center;
+  font-family:var(--ff-b);font-size:13px;font-weight:600;cursor:pointer;
+  background:rgba(4,0,15,0.55);border:1px solid var(--border);
+  color:var(--dim);transition:all .2s;
+}
+.cal-day:hover{border-color:var(--aborder);color:var(--white);}
+.cal-day.today{border-color:var(--aborder);color:var(--ac);background:var(--adim);}
+.cal-day.checked{background:linear-gradient(135deg,rgba(100,255,218,0.18),rgba(0,191,165,0.10));border-color:rgba(100,255,218,0.4);color:var(--ac);box-shadow:0 0 12px rgba(100,255,218,0.15);}
+.cal-day.missed{opacity:.35;}
+.cal-day.other-month{opacity:.2;}
+.cal-nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;}
+.cal-nav-btn{background:none;border:1px solid var(--border);border-radius:7px;padding:5px 12px;cursor:pointer;color:var(--dim);font-size:14px;transition:all .2s;}
+.cal-nav-btn:hover{border-color:var(--aborder);color:var(--ac);}
+.cal-title{font-family:var(--ff-d);font-size:18px;letter-spacing:.1em;color:var(--white);}
+.streak-box{
+  text-align:center;padding:20px;
+  background:rgba(240,165,0,0.06);border:1px solid rgba(240,165,0,0.15);
+  border-radius:12px;margin-bottom:14px;
+}
+.streak-num{font-family:var(--ff-d);font-size:52px;color:var(--gold);line-height:1;text-shadow:0 0 24px rgba(240,165,0,0.4);}
+.streak-lbl{font-family:var(--ff-m);font-size:9px;color:var(--muted);letter-spacing:.1em;margin-top:4px;}
+.streak-msg{font-family:var(--ff-b);font-size:13px;color:var(--dim);margin-top:8px;}
+.checkin-btn{
+  width:100%;padding:15px;margin-top:14px;
+  background:linear-gradient(135deg,rgba(100,255,218,0.14),rgba(0,191,165,0.09));
+  border:1px solid rgba(100,255,218,0.30);border-radius:12px;
+  cursor:pointer;font-family:var(--ff-d);font-size:18px;
+  letter-spacing:.2em;color:var(--ac);
+  transition:all .3s var(--ease);
+  text-shadow:0 0 12px var(--aglow);
+}
+.checkin-btn:hover{border-color:var(--ac);box-shadow:0 0 28px var(--aglow);transform:translateY(-1px);}
+.checkin-btn:active{transform:translateY(0);}
+
+/* ── Report ── */
+.report-meta{font-family:var(--ff-m);font-size:9px;color:var(--muted);letter-spacing:.06em;margin-bottom:16px;}
+.report-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:18px;}
+@media(max-width:500px){.report-grid{grid-template-columns:1fr 1fr;}}
+.rstat{padding:14px;border-radius:11px;background:rgba(4,0,15,0.55);border:1px solid var(--border);text-align:center;}
+.rstat-lbl{font-family:var(--ff-m);font-size:8px;color:var(--muted);letter-spacing:.1em;margin-bottom:4px;}
+.rstat-val{font-family:var(--ff-d);font-size:22px;}
+
+/* ── Modal ── */
+.modal{
+  display:none;position:fixed;inset:0;z-index:200;
+  background:rgba(0,0,0,0.75);backdrop-filter:blur(8px);
+  align-items:center;justify-content:center;padding:20px;
+}
+.modal.open{display:flex;}
+.modal-box{
+  background:var(--panelb);border:1px solid var(--aborder);
+  border-radius:18px;padding:24px;width:100%;max-width:480px;
+  max-height:85vh;overflow-y:auto;
+  box-shadow:0 0 60px var(--aglow),0 30px 80px rgba(0,0,0,.8);
+  animation:fadeUp .35s var(--ease) both;
+}
+.modal-title{font-family:var(--ff-d);font-size:18px;letter-spacing:.1em;color:var(--ac);margin-bottom:16px;}
+.modal-close{float:right;background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer;line-height:1;margin-top:-4px;}
+.modal-close:hover{color:var(--red);}
+
+/* ── Toast ── */
+#toast{
+  position:fixed;bottom:22px;left:50%;
+  transform:translateX(-50%) translateY(80px);
+  padding:10px 22px;background:var(--panelb);
+  border:1px solid var(--border);border-radius:40px;
+  backdrop-filter:blur(20px);
+  font-family:var(--ff-b);font-size:13px;font-weight:500;
+  color:var(--white);z-index:9000;
+  transition:all .4s var(--ease);white-space:nowrap;pointer-events:none;
+  box-shadow:0 8px 28px rgba(0,0,0,.5);
+}
+#toast.show{transform:translateX(-50%) translateY(0);}
+#toast.ok{border-color:rgba(100,255,218,0.35);color:var(--ac);}
+#toast.warn{border-color:rgba(240,165,0,0.35);color:var(--gold);}
+
+/* ── Install Banner ── */
+#ib{
+  position:fixed;bottom:70px;left:50%;
+  transform:translateX(-50%) translateY(120px);
+  width:min(440px,calc(100% - 28px));
+  background:var(--panelb);border:1px solid var(--aborder);
+  border-radius:var(--r);backdrop-filter:blur(22px);
+  box-shadow:0 0 50px var(--aglow),0 24px 60px rgba(0,0,0,.8);
+  padding:14px 18px;display:flex;align-items:center;gap:12px;
+  z-index:8000;opacity:0;transition:all .45s var(--ease);
+}
+#ib.show{transform:translateX(-50%) translateY(0);opacity:1;}
+.ib-ico{width:38px;height:38px;background:var(--adim);border:1px solid var(--aborder);border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;}
+.ib-title{font-family:var(--ff-d);font-size:12px;color:var(--ac);letter-spacing:.1em;}
+.ib-sub{font-family:var(--ff-b);font-size:11px;color:var(--dim);}
+.ib-btns{display:flex;flex-direction:column;gap:5px;flex-shrink:0;}
+
+/* ── Chart ── */
+.chart-wrap{height:200px;position:relative;}
+
+/* ── Section label ── */
+.sec-lbl{font-family:var(--ff-d);font-size:12px;letter-spacing:.12em;color:var(--muted);margin-bottom:8px;padding:0 2px;}
+
+/* ── Two col layout ── */
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+@media(max-width:600px){.two-col{grid-template-columns:1fr;}}
+
+/* ── Report table ── */
+.rep-table{width:100%;border-collapse:collapse;font-size:12px;}
+.rep-table th{font-family:var(--ff-m);font-size:8.5px;color:var(--muted);letter-spacing:.08em;text-align:left;padding:7px 10px;border-bottom:1px solid var(--border);}
+.rep-table td{padding:7px 10px;border-bottom:1px solid rgba(100,255,218,0.05);color:var(--dim);}
+.rep-table td:last-child{text-align:right;font-weight:600;}
+
+::-webkit-scrollbar{width:4px;height:4px;}
+::-webkit-scrollbar-track{background:rgba(0,0,0,.2);}
+::-webkit-scrollbar-thumb{background:var(--adim);border-radius:3px;}
+</style>
+</head>
+<body>
+
+<div class="bg"></div>
+<div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div>
+<canvas id="ptx"></canvas>
+<div class="cur-r" id="cr"></div>
+<div class="cur-d" id="cd"></div>
+<div id="toast"></div>
+
+<!-- Install Banner -->
+<div id="ib">
+  <div class="ib-ico">🦖</div>
+  <div style="flex:1;">
+    <div class="ib-title">INSTALL DASHBOARD</div>
+    <div class="ib-sub">Add to home screen — works fully offline.</div>
+  </div>
+  <div class="ib-btns">
+    <button class="btn btn-ac btn-sm" onclick="doInstall()">INSTALL</button>
+    <button onclick="hideIB()" style="background:none;border:1px solid var(--border);border-radius:6px;padding:5px 10px;font-family:var(--ff-b);font-size:11px;color:var(--muted);cursor:pointer;">Later</button>
+  </div>
+</div>
+
+<!-- Skill Editor Modal -->
+<div class="modal" id="skill-modal">
+  <div class="modal-box">
+    <button class="modal-close" onclick="closeModal('skill-modal')">✕</button>
+    <div class="modal-title">UPDATE SKILL PROGRESS</div>
+    <div id="skill-editor-content"></div>
+  </div>
+</div>
+
+<!-- Phase Modal -->
+<div class="modal" id="phase-modal">
+  <div class="modal-box">
+    <button class="modal-close" onclick="closeModal('phase-modal')">✕</button>
+    <div class="modal-title">SET CURRENT PHASE</div>
+    <div id="phase-picker"></div>
+  </div>
+</div>
+
+<div id="app">
+
+  <!-- TOP BAR -->
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-icon">BR</div>
+      <div>
+        <div class="brand-name">BYTERAPTORSOLUTIONS</div>
+        <div class="brand-sub">LEARNING DASHBOARD · PWA</div>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span id="phase-badge" onclick="openModal('phase-modal');renderPhasePicker()">Phase 1</span>
+      <button class="icon-btn on" id="sound-toggle" title="Toggle sound">🔔</button>
+      <button class="btn btn-ghost btn-sm" onclick="exportData()">Export</button>
+      <label class="btn btn-ghost btn-sm" style="cursor:pointer;">
+        Import<input type="file" accept=".json" onchange="importData(event)" style="display:none">
+      </label>
+    </div>
+  </div>
+
+  <!-- NAV TABS -->
+  <div class="nav">
+    <div class="tab active" id="t-overview" onclick="switchTab('overview',this)">
+      <span class="tab-icon">⚡</span>OVERVIEW
+    </div>
+    <div class="tab" id="t-todo" onclick="switchTab('todo',this)">
+      <span class="tab-icon">✅</span>TO-DO
+    </div>
+    <div class="tab" id="t-timetable" onclick="switchTab('timetable',this)">
+      <span class="tab-icon">📅</span>TIMETABLE
+    </div>
+    <div class="tab" id="t-calendar" onclick="switchTab('calendar',this)">
+      <span class="tab-icon">🔥</span>CHECK-IN
+    </div>
+    <div class="tab" id="t-progress" onclick="switchTab('progress',this)">
+      <span class="tab-icon">📊</span>PROGRESS
+    </div>
+    <div class="tab" id="t-report" onclick="switchTab('report',this)">
+      <span class="tab-icon">📄</span>REPORT
+    </div>
+  </div>
+
+  <div class="main-wrap">
+
+  <!-- ═══ OVERVIEW ═══ -->
+  <main id="tab-overview" class="active">
+    <div class="stats-grid">
+      <div class="stat">
+        <div class="stat-lbl">Today</div>
+        <div class="stat-val" id="stat-today">0</div>
+        <div class="stat-sub" id="stat-today-total">/ 0 tasks</div>
+      </div>
+      <div class="stat">
+        <div class="stat-lbl">Streak</div>
+        <div class="stat-val gold" id="stat-streak">0</div>
+        <div class="stat-sub">days</div>
+      </div>
+      <div class="stat">
+        <div class="stat-lbl">This Month</div>
+        <div class="stat-val purple" id="stat-checkins">0</div>
+        <div class="stat-sub">check-ins</div>
+      </div>
+      <div class="stat">
+        <div class="stat-lbl">Progress</div>
+        <div class="stat-val" id="stat-progress">0%</div>
+        <div class="stat-sub">overall avg</div>
+      </div>
+    </div>
+
+    <div class="two-col">
+      <div>
+        <div class="card">
+          <div class="card-hdr">
+            <div class="card-hico">📋</div>
+            <div>
+              <div class="card-title">TODAY'S TASKS</div>
+              <div class="card-sub" id="today-date-display"></div>
+            </div>
+          </div>
+          <div class="card-body">
+            <div id="today-todos"></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-hdr">
+            <div class="card-hico">🔥</div>
+            <div><div class="card-title">RECENT CHECK-INS</div></div>
+          </div>
+          <div class="card-body">
+            <div id="recent-checkins" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="card">
+          <div class="card-hdr">
+            <div class="card-hico">🎯</div>
+            <div><div class="card-title">PHASE PROGRESS</div></div>
+          </div>
+          <div class="card-body">
+            <div id="phase-progress-bars"></div>
+            <button class="btn btn-ac" style="width:100%;margin-top:10px;justify-content:center;" onclick="openModal('skill-modal');openSkillEditor()">UPDATE SKILLS</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ═══ TODO ═══ -->
+  <main id="tab-todo">
+    <div class="card">
+      <div class="card-hdr">
+        <div class="card-hico">✅</div>
+        <div><div class="card-title">TASK LIST</div><div class="card-sub">Add, complete, and track daily tasks</div></div>
+        <button class="btn btn-ghost btn-sm" style="margin-left:auto;" onclick="clearDone()">Clear Done</button>
+      </div>
+      <div class="card-body">
+        <div class="add-row">
+          <input type="text" id="todo-input" placeholder="Add a new task…" onkeydown="if(event.key==='Enter')addTodo()">
+          <select id="todo-tag">
+            <option value="phase1">Phase 1</option>
+            <option value="phase2">Phase 2</option>
+            <option value="phase3">Phase 3</option>
+            <option value="personal">Personal</option>
+            <option value="byteraptpr">ByteRaptor</option>
+          </select>
+          <button class="btn btn-ac" onclick="addTodo()">+ ADD</button>
+        </div>
+        <div id="todo-list"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ═══ TIMETABLE ═══ -->
+  <main id="tab-timetable">
+    <div class="card">
+      <div class="card-hdr">
+        <div class="card-hico">📅</div>
+        <div><div class="card-title">WEEKLY TIMETABLE</div><div class="card-sub">Click any block to edit · Tap day header to see today</div></div>
+        <button class="btn btn-ghost btn-sm" style="margin-left:auto;" onclick="resetTimetable()">Reset</button>
+      </div>
+      <div class="card-body" style="overflow-x:auto;padding-bottom:10px;">
+        <div class="tt-grid" id="timetable-grid"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ═══ CHECK-IN ═══ -->
+  <main id="tab-calendar">
+    <div class="two-col">
+      <div>
+        <div class="streak-box">
+          <div class="streak-num" id="streak-number">0</div>
+          <div class="streak-lbl">DAY STREAK</div>
+          <div class="streak-msg" id="streak-msg">Check in today to start your streak!</div>
+        </div>
+        <button class="checkin-btn" onclick="checkInToday()">✓ CHECK IN TODAY</button>
+        <div id="month-summary" style="margin-top:14px;"></div>
+      </div>
+      <div>
+        <div class="card">
+          <div class="card-body">
+            <div class="cal-nav">
+              <button class="cal-nav-btn" onclick="prevMonth()">‹</button>
+              <span class="cal-title" id="cal-month-title"></span>
+              <button class="cal-nav-btn" onclick="nextMonth()">›</button>
+            </div>
+            <div class="cal-grid">
+              <div class="cal-day-name">SUN</div><div class="cal-day-name">MON</div>
+              <div class="cal-day-name">TUE</div><div class="cal-day-name">WED</div>
+              <div class="cal-day-name">THU</div><div class="cal-day-name">FRI</div>
+              <div class="cal-day-name">SAT</div>
+              <div id="cal-days" style="display:contents;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ═══ PROGRESS ═══ -->
+  <main id="tab-progress">
+    <div class="two-col">
+      <div>
+        <div class="card">
+          <div class="card-hdr">
+            <div class="card-hico">📈</div>
+            <div><div class="card-title">PHASE OVERVIEW</div></div>
+          </div>
+          <div class="card-body">
+            <div id="phase-bars-detail"></div>
+            <button class="btn btn-ac" style="width:100%;margin-top:12px;justify-content:center;" onclick="openModal('skill-modal');openSkillEditor()">UPDATE SKILLS</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-hdr">
+            <div class="card-hico">📊</div>
+            <div><div class="card-title">ACTIVITY CHART</div></div>
+          </div>
+          <div class="card-body">
+            <div class="chart-wrap"><canvas id="activity-chart"></canvas></div>
+            <div style="display:flex;gap:14px;margin-top:10px;justify-content:center;">
+              <span style="font-family:var(--ff-m);font-size:9px;color:var(--ac);">▬ Study days</span>
+              <span style="font-family:var(--ff-m);font-size:9px;color:var(--gold);">— Tasks done</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="card">
+          <div class="card-hdr">
+            <div class="card-hico">🛠️</div>
+            <div><div class="card-title">ALL SKILLS</div><div class="card-sub">13 skills across 4 phases</div></div>
+          </div>
+          <div class="card-body">
+            <div class="skill-grid" id="skill-map"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ═══ REPORT ═══ -->
+  <main id="tab-report">
+    <div class="card">
+      <div class="card-hdr">
+        <div class="card-hico">📄</div>
+        <div><div class="card-title">PROGRESS REPORT</div></div>
+        <select id="report-period" onchange="renderReport()" style="margin-left:auto;width:140px;font-size:12px;">
+          <option value="week">Last 7 Days</option>
+          <option value="month" selected>This Month</option>
+          <option value="all">All Time</option>
+        </select>
+      </div>
+      <div class="card-body" id="report-content"></div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button class="btn btn-ac" onclick="exportData()">📥 Export JSON Backup</button>
+      <label class="btn btn-ghost" style="cursor:pointer;">📤 Import Backup<input type="file" accept=".json" onchange="importData(event)" style="display:none"></label>
+    </div>
+  </main>
+
+  </div><!-- /.main-wrap -->
+</div><!-- /#app -->
+
+<script>
+'use strict';
+
+// ═══════════════════════════════════════
+// PARTICLES
+// ═══════════════════════════════════════
+(()=>{
+  const c=document.getElementById('ptx'),ctx=c.getContext('2d');
+  let W,H,pts=[],af;
+  const resize=()=>{W=c.width=innerWidth;H=c.height=innerHeight;};
+  const P=()=>({x:Math.random()*W,y:Math.random()*H,vx:(Math.random()-.5)*.16,vy:(Math.random()-.5)*.16,r:Math.random()*1.0+.3,a:Math.random()*.18+.04});
+  const draw=()=>{
+    af=requestAnimationFrame(draw);ctx.clearRect(0,0,W,H);
+    pts.forEach(p=>{
+      p.x+=p.vx;p.y+=p.vy;
+      if(p.x<0)p.x=W;if(p.x>W)p.x=0;if(p.y<0)p.y=H;if(p.y>H)p.y=0;
+      ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
+      ctx.fillStyle=`rgba(100,255,218,${p.a})`;ctx.fill();
+    });
+  };
+  document.addEventListener('visibilitychange',()=>{document.hidden?cancelAnimationFrame(af):requestAnimationFrame(draw);});
+  let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>{resize();pts=Array.from({length:40},P);},200);});
+  resize();pts=Array.from({length:40},P);draw();
+})();
+
+// ═══════════════════════════════════════
+// CURSOR
+// ═══════════════════════════════════════
+(()=>{
+  if(window.matchMedia('(hover:none)').matches)return;
+  const r=document.getElementById('cr'),d=document.getElementById('cd');
+  r.style.display=d.style.display='block';
+  let mx=0,my=0,rx=0,ry=0;
+  document.addEventListener('mousemove',e=>{mx=e.clientX;my=e.clientY;d.style.transform=`translate(${mx}px,${my}px) translate(-50%,-50%)`;},{passive:true});
+  (function a(){rx+=(mx-rx)*.12;ry+=(my-ry)*.12;r.style.transform=`translate(${rx}px,${ry}px) translate(-50%,-50%)`;requestAnimationFrame(a);})();
+})();
+
+// ═══════════════════════════════════════
+// DATA
+// ═══════════════════════════════════════
+const DEFAULTS = {
+  todos:[],checkins:[],timetable:{},
+  skills:[
+    {id:'linux',   name:'Linux Terminal',     phase:1,pct:0},
+    {id:'git',     name:'Git & GitHub',        phase:1,pct:0},
+    {id:'kali',    name:'Kali Linux',          phase:1,pct:0},
+    {id:'typing',  name:'Typing Speed',        phase:1,pct:0},
+    {id:'python',  name:'Python',              phase:2,pct:0},
+    {id:'c',       name:'C Language',          phase:2,pct:0},
+    {id:'pascal',  name:'Pascal',              phase:2,pct:0},
+    {id:'forex',   name:'Forex Trading',       phase:3,pct:0},
+    {id:'ai',      name:'AI Prompting',        phase:3,pct:0},
+    {id:'projects',name:'ByteRaptor Projects', phase:3,pct:0},
+    {id:'video',   name:'Video Editing',       phase:4,pct:0},
+    {id:'photo',   name:'Photo Editing',       phase:4,pct:0},
+    {id:'autocad', name:'AutoCAD',             phase:4,pct:0},
+  ],
+  currentPhase:1, soundOn:true,
+};
+let data=JSON.parse(JSON.stringify(DEFAULTS));
+let calYear=new Date().getFullYear(), calMonth=new Date().getMonth();
+let actChart=null;
+
+function load(){
+  try{const s=localStorage.getItem('byteraptorDash');if(s)data={...DEFAULTS,...JSON.parse(s)};}catch(e){}
+}
+function save(){ localStorage.setItem('byteraptorDash',JSON.stringify(data)); }
+
+// ═══════════════════════════════════════
+// SOUND
+// ═══════════════════════════════════════
+const AudioCtx=window.AudioContext||window.webkitAudioContext;
+let audioCtx;
+function initAudio(){if(!audioCtx)audioCtx=new AudioCtx();}
+function playTone(freq,dur,type='sine',vol=0.07){
+  if(!data.soundOn)return;
+  try{initAudio();const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+  o.connect(g);g.connect(audioCtx.destination);o.type=type;o.frequency.value=freq;
+  g.gain.setValueAtTime(vol,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+dur);
+  o.start();o.stop(audioCtx.currentTime+dur);}catch(e){}
+}
+function playCheck(){playTone(880,0.12);setTimeout(()=>playTone(1100,0.1),80);}
+function playAdd(){playTone(660,0.1);}
+function playDel(){playTone(220,0.15,'sawtooth',0.05);}
+function playCheckin(){playTone(523,0.1);setTimeout(()=>playTone(659,0.1),100);setTimeout(()=>playTone(784,0.2),200);}
+
+document.getElementById('sound-toggle').addEventListener('click',function(){
+  data.soundOn=!data.soundOn;
+  this.textContent=data.soundOn?'🔔':'🔕';
+  this.classList.toggle('on',data.soundOn);
+  save();
+});
+
+// ═══════════════════════════════════════
+// TOAST
+// ═══════════════════════════════════════
+let tT;
+function toast(msg,type='ok'){
+  const t=document.getElementById('toast');
+  t.textContent=msg;t.className='show '+type;
+  clearTimeout(tT);tT=setTimeout(()=>t.className='',2800);
+}
+
+// ═══════════════════════════════════════
+// MODAL
+// ═══════════════════════════════════════
+function openModal(id){document.getElementById(id).classList.add('open');}
+function closeModal(id){document.getElementById(id).classList.remove('open');}
+document.querySelectorAll('.modal').forEach(m=>{
+  m.addEventListener('click',e=>{if(e.target===m)m.classList.remove('open');});
+});
+
+// ═══════════════════════════════════════
+// TABS
+// ═══════════════════════════════════════
+function switchTab(id,tabEl){
+  document.querySelectorAll('main').forEach(m=>m.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('tab-'+id).classList.add('active');
+  (tabEl||document.getElementById('t-'+id)).classList.add('active');
+  if(id==='progress')renderProgress();
+  if(id==='report')renderReport();
+  if(id==='calendar'){renderCalendar();}
+  if(id==='overview')renderOverview();
+  if(id==='timetable')renderTimetable();
+}
+
+// ═══════════════════════════════════════
+// DATE HELPERS
+// ═══════════════════════════════════════
+function todayKey(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
+function formatDate(key){const[y,m,d]=key.split('-');return new Date(y,m-1,d).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});}
+
+// ═══════════════════════════════════════
+// TODO
+// ═══════════════════════════════════════
+const TAG_LABELS={phase1:'Phase 1',phase2:'Phase 2',phase3:'Phase 3',personal:'Personal',byteraptpr:'ByteRaptor'};
+
+function addTodo(){
+  const inp=document.getElementById('todo-input');
+  const tag=document.getElementById('todo-tag').value;
+  const text=inp.value.trim();if(!text)return;
+  data.todos.push({id:Date.now(),text,tag,done:false,date:todayKey()});
+  inp.value='';save();renderTodos();renderOverview();playAdd();toast('Task added ✓');
+}
+function toggleTodo(id){
+  const t=data.todos.find(x=>x.id===id);
+  if(t){t.done=!t.done;if(t.done)playCheck();save();renderTodos();renderOverview();}
+}
+function deleteTodo(id){
+  data.todos=data.todos.filter(x=>x.id!==id);
+  save();renderTodos();renderOverview();playDel();toast('Task removed');
+}
+function clearDone(){
+  data.todos=data.todos.filter(x=>!x.done);
+  save();renderTodos();renderOverview();toast('Completed tasks cleared');
+}
+function escHtml(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+function renderTodos(){
+  const list=document.getElementById('todo-list');
+  if(!data.todos.length){
+    list.innerHTML='<div class="empty-state"><div class="e-icon">✨</div>Task list is empty. Add your first task above.</div>';return;
+  }
+  list.innerHTML=data.todos.map(t=>`
+    <div class="todo-item ${t.done?'done':''}">
+      <div class="todo-check ${t.done?'checked':''}" onclick="toggleTodo(${t.id})"></div>
+      <div class="todo-text">${escHtml(t.text)}</div>
+      <span class="tag tag-${t.tag}">${TAG_LABELS[t.tag]||t.tag}</span>
+      <button class="todo-del" onclick="deleteTodo(${t.id})">✕</button>
+    </div>`).join('');
+}
+
+// ═══════════════════════════════════════
+// CHECK-IN & STREAK
+// ═══════════════════════════════════════
+function checkInToday(){
+  const key=todayKey();
+  if(!data.checkins.includes(key)){
+    data.checkins.push(key);save();
+    renderCalendar();renderOverview();renderProgress();playCheckin();
+    toast('Day checked in! 🎉 Keep the streak going.','ok');
+  }else toast('Already checked in today ✓','ok');
+}
+function calcStreak(){
+  if(!data.checkins.length)return 0;
+  let streak=0,cur=new Date();
+  for(let i=0;i<365;i++){
+    const key=`${cur.getFullYear()}-${String(cur.getMonth()+1).padStart(2,'0')}-${String(cur.getDate()).padStart(2,'0')}`;
+    if(data.checkins.includes(key)){streak++;cur.setDate(cur.getDate()-1);}
+    else if(key===todayKey()){cur.setDate(cur.getDate()-1);}
+    else break;
+  }
+  return streak;
+}
+
+// ═══════════════════════════════════════
+// TIMETABLE
+// ═══════════════════════════════════════
+const DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const SLOTS=['Morning','Afternoon','Evening'];
+const DEFAULT_TT={
+  'Mon-Morning':{text:'10min Typing\n+ Linux',color:'green'},
+  'Mon-Afternoon':{text:'Git Practice',color:'green'},
+  'Tue-Morning':{text:'10min Typing\n+ Kali Linux',color:''},
+  'Wed-Morning':{text:'10min Typing\n+ Linux',color:'green'},
+  'Wed-Afternoon':{text:'Git + GitHub',color:'green'},
+  'Thu-Morning':{text:'10min Typing\n+ Kali Linux',color:''},
+  'Fri-Morning':{text:'10min Typing\n+ Linux',color:'green'},
+  'Fri-Afternoon':{text:'Revision + Notes',color:''},
+  'Sat-Morning':{text:'ByteRaptor\nProject Sprint',color:'purple'},
+  'Sat-Afternoon':{text:'Commit to GitHub',color:'purple'},
+};
+
+function renderTimetable(){
+  const grid=document.getElementById('timetable-grid');
+  const today=DAYS[new Date().getDay()===0?6:new Date().getDay()-1];
+  if(!Object.keys(data.timetable).length)data.timetable={...DEFAULT_TT};
+  grid.innerHTML=DAYS.map(day=>`
+    <div class="tt-day-col">
+      <div class="tt-day-hdr ${day===today?'today':''}">${day}</div>
+      ${SLOTS.map(slot=>{
+        const key=`${day}-${slot}`;
+        const b=data.timetable[key];
+        if(b)return`<div class="time-block filled ${b.color||''}" onclick="editBlock('${key}')">${b.text.replace(/\n/g,'<br>')}</div>`;
+        return`<div class="time-block empty" onclick="editBlock('${key}')">${slot}</div>`;
+      }).join('')}
+    </div>`).join('');
+}
+function editBlock(key){
+  const cur=data.timetable[key];
+  const text=prompt(`Edit "${key}"\n(leave empty to clear):`,cur?.text||'');
+  if(text===null)return;
+  if(!text.trim()){delete data.timetable[key];}
+  else{
+    const cols=['green','gold','purple',''];
+    const ci=cur?.color?cols.indexOf(cur.color):-1;
+    data.timetable[key]={text:text.trim(),color:cols[(ci+1)%cols.length]};
+  }
+  save();renderTimetable();
+}
+function resetTimetable(){
+  if(confirm('Reset to default Phase 1 schedule?')){
+    data.timetable={...DEFAULT_TT};save();renderTimetable();toast('Timetable reset ✓');
+  }
+}
+
+// ═══════════════════════════════════════
+// CALENDAR
+// ═══════════════════════════════════════
+function renderCalendar(){
+  const title=document.getElementById('cal-month-title');
+  const daysEl=document.getElementById('cal-days');
+  const today=new Date();
+  const monthNames=['January','February','March','April','May','June','July','August','September','October','November','December'];
+  title.textContent=`${monthNames[calMonth]} ${calYear}`;
+  const first=new Date(calYear,calMonth,1).getDay();
+  const daysInMonth=new Date(calYear,calMonth+1,0).getDate();
+  const daysInPrev=new Date(calYear,calMonth,0).getDate();
+  let html='';
+  for(let i=first-1;i>=0;i--)html+=`<div class="cal-day other-month">${daysInPrev-i}</div>`;
+  for(let d=1;d<=daysInMonth;d++){
+    const key=`${calYear}-${String(calMonth+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const isToday=d===today.getDate()&&calMonth===today.getMonth()&&calYear===today.getFullYear();
+    const isChecked=data.checkins.includes(key);
+    const isPast=new Date(calYear,calMonth,d)<new Date(today.getFullYear(),today.getMonth(),today.getDate());
+    const isMissed=isPast&&!isToday&&!isChecked;
+    let cls='cal-day';
+    if(isToday)cls+=' today';
+    if(isChecked)cls+=' checked';
+    else if(isMissed)cls+=' missed';
+    html+=`<div class="${cls}" onclick="toggleCalDay('${key}')">${d}</div>`;
+  }
+  daysEl.innerHTML=html;
+  const streak=calcStreak();
+  document.getElementById('streak-number').textContent=streak;
+  document.getElementById('streak-msg').textContent=
+    streak===0?'Check in today to start your streak!':
+    streak<7?'Building momentum — keep going!':
+    streak<30?'Solid streak — you\'re consistent!':
+    'Exceptional discipline. ByteRaptor is real.';
+  const monthCI=data.checkins.filter(k=>k.startsWith(`${calYear}-${String(calMonth+1).padStart(2,'0')}`)).length;
+  document.getElementById('month-summary').innerHTML=`
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+      <div class="stat"><div class="stat-lbl">Days Studied</div><div class="stat-val" style="font-size:22px;">${monthCI}</div></div>
+      <div class="stat"><div class="stat-lbl">Days Missed</div><div class="stat-val red" style="font-size:22px;">${daysInMonth-monthCI}</div></div>
+      <div class="stat" style="grid-column:span 2"><div class="stat-lbl">Consistency</div><div class="stat-val gold" style="font-size:22px;">${Math.round(monthCI/daysInMonth*100)}%</div></div>
+    </div>`;
+}
+function toggleCalDay(key){
+  if(data.checkins.includes(key)){data.checkins=data.checkins.filter(k=>k!==key);toast('Day unchecked');}
+  else{data.checkins.push(key);playCheckin();toast('Day marked as studied ✓','ok');}
+  save();renderCalendar();renderOverview();
+}
+function prevMonth(){calMonth--;if(calMonth<0){calMonth=11;calYear--;}renderCalendar();}
+function nextMonth(){calMonth++;if(calMonth>11){calMonth=0;calYear++;}renderCalendar();}
+
+// ═══════════════════════════════════════
+// OVERVIEW
+// ═══════════════════════════════════════
+const PHASE_COLORS={1:'var(--ac)',2:'var(--blue)',3:'var(--gold)',4:'var(--purple)'};
+const PHASE_HEX  ={1:'#64ffda',2:'#6495ed',3:'#f0a500',4:'#bb86fc'};
+
+function renderPhaseBars(id){
+  const phases=[
+    {num:1,label:'Phase 1 — Foundation'},
+    {num:2,label:'Phase 2 — Languages'},
+    {num:3,label:'Phase 3 — Applied'},
+    {num:4,label:'Phase 4 — Creative'},
+  ];
+  const el=document.getElementById(id);
+  el.innerHTML=phases.map(p=>{
+    const skills=data.skills.filter(s=>s.phase===p.num);
+    const avg=skills.length?Math.round(skills.reduce((a,s)=>a+s.pct,0)/skills.length):0;
+    const col=PHASE_HEX[p.num];
+    return`<div class="prog-item">
+      <div class="prog-row">
+        <span class="prog-name">${p.label}</span>
+        <span class="prog-pct" style="color:${col}">${avg}%</span>
+      </div>
+      <div class="prog-track"><div class="prog-fill" style="width:${avg}%;background:${col};box-shadow:0 0 8px ${col}44;"></div></div>
+    </div>`;
+  }).join('');
+}
+
+function renderOverview(){
+  const today=todayKey();
+  document.getElementById('today-date-display').textContent=formatDate(today);
+  const todayTodos=data.todos.filter(t=>t.date===today);
+  const done=todayTodos.filter(t=>t.done);
+  document.getElementById('stat-today').textContent=done.length;
+  document.getElementById('stat-today-total').textContent=`/ ${todayTodos.length} tasks`;
+  document.getElementById('stat-streak').textContent=calcStreak();
+  const thisMonth=`${new Date().getFullYear()}-${String(new Date().getMonth()+1).padStart(2,'0')}`;
+  document.getElementById('stat-checkins').textContent=data.checkins.filter(k=>k.startsWith(thisMonth)).length;
+  const avgPct=data.skills.length?Math.round(data.skills.reduce((a,s)=>a+s.pct,0)/data.skills.length):0;
+  document.getElementById('stat-progress').textContent=avgPct+'%';
+  const el=document.getElementById('today-todos');
+  if(!todayTodos.length){
+    el.innerHTML='<div class="empty-state"><div class="e-icon">🎯</div>No tasks for today — add some in To-Do</div>';
+  }else{
+    el.innerHTML=todayTodos.map(t=>`
+      <div class="todo-item ${t.done?'done':''}">
+        <div class="todo-check ${t.done?'checked':''}" onclick="toggleTodo(${t.id});renderOverview()"></div>
+        <div class="todo-text">${escHtml(t.text)}</div>
+        <span class="tag tag-${t.tag}">${TAG_LABELS[t.tag]||t.tag}</span>
+      </div>`).join('');
+  }
+  renderPhaseBars('phase-progress-bars');
+  const recent=[...data.checkins].sort().reverse().slice(0,10);
+  document.getElementById('recent-checkins').innerHTML=recent.map(k=>
+    `<span style="padding:3px 10px;border-radius:12px;background:rgba(100,255,218,0.08);border:1px solid rgba(100,255,218,0.15);font-family:var(--ff-m);font-size:9px;color:var(--ac)">${formatDate(k)}</span>`
+  ).join('')||'<span style="font-family:var(--ff-m);font-size:11px;color:var(--muted)">No check-ins yet</span>';
+  document.getElementById('phase-badge').textContent=`Phase ${data.currentPhase} · ${['Foundation','Languages','Applied','Creative'][data.currentPhase-1]||''}`;
+}
+
+// ═══════════════════════════════════════
+// PROGRESS
+// ═══════════════════════════════════════
+function renderProgress(){
+  renderPhaseBars('phase-bars-detail');
+  renderSkillMap();
+  renderActivityChart();
+}
+function renderSkillMap(){
+  const el=document.getElementById('skill-map');
+  el.innerHTML=data.skills.map(s=>{
+    const c=PHASE_HEX[s.phase]||'#64ffda';
+    return`<div class="skill-card">
+      <div class="skill-name">${s.name}</div>
+      <div class="skill-pct-lbl" style="color:${c}">${s.pct}%</div>
+      <div class="prog-track"><div class="prog-fill" style="width:${s.pct}%;background:${c};box-shadow:0 0 6px ${c}44;"></div></div>
+      <div class="skill-phase-lbl">Phase ${s.phase}</div>
+    </div>`;
+  }).join('');
+}
+function renderActivityChart(){
+  const ctx=document.getElementById('activity-chart');
+  if(actChart)actChart.destroy();
+  const weeks=[],studyD=[],taskD=[];
+  for(let w=7;w>=0;w--){
+    const start=new Date();start.setDate(start.getDate()-w*7-6);
+    const end=new Date();end.setDate(end.getDate()-w*7);
+    let days=0,tasks=0;
+    for(let d=new Date(start);d<=end;d.setDate(d.getDate()+1)){
+      const key=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+      if(data.checkins.includes(key))days++;
+      tasks+=data.todos.filter(t=>t.date===key&&t.done).length;
+    }
+    weeks.push(`Wk ${8-w}`);studyD.push(days);taskD.push(tasks);
+  }
+  actChart=new Chart(ctx,{
+    type:'bar',
+    data:{labels:weeks,datasets:[
+      {label:'Study days',data:studyD,backgroundColor:'rgba(100,255,218,0.20)',borderColor:'rgba(100,255,218,0.7)',borderWidth:1.5,borderRadius:4},
+      {label:'Tasks done',data:taskD,backgroundColor:'rgba(240,165,0,0.20)',borderColor:'rgba(240,165,0,0.8)',borderWidth:1.5,borderRadius:4,type:'line',fill:false,tension:0.4,pointRadius:4},
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false}},
+      scales:{
+        x:{grid:{color:'rgba(100,255,218,0.05)'},ticks:{color:'rgba(100,255,218,0.4)',font:{size:10,family:'Space Mono'}}},
+        y:{grid:{color:'rgba(100,255,218,0.05)'},ticks:{color:'rgba(100,255,218,0.4)',font:{size:10,family:'Space Mono'}},beginAtZero:true}
+      }
+    }
+  });
+}
+
+// ═══════════════════════════════════════
+// SKILL EDITOR
+// ═══════════════════════════════════════
+function openSkillEditor(){
+  const el=document.getElementById('skill-editor-content');
+  el.innerHTML=data.skills.map(s=>{
+    const c=PHASE_HEX[s.phase]||'#64ffda';
+    return`<div style="margin-bottom:18px">
+      <div style="display:flex;justify-content:space-between;margin-bottom:5px">
+        <span style="font-family:var(--ff-b);font-size:14px;color:var(--white)">${s.name}</span>
+        <span style="font-family:var(--ff-d);font-size:16px;color:${c}" id="sp-${s.id}">${s.pct}%</span>
+      </div>
+      <input type="range" min="0" max="100" value="${s.pct}" step="5"
+        style="width:100%;accent-color:${c}"
+        oninput="updateSkill('${s.id}',this.value,'${c}')">
+      <div style="font-family:var(--ff-m);font-size:8px;color:var(--muted);margin-top:2px">Phase ${s.phase}</div>
+    </div>`;
+  }).join('')+
+  `<button class="btn btn-ac" style="width:100%;justify-content:center;margin-top:8px" onclick="saveSkills()">SAVE PROGRESS</button>`;
+}
+function updateSkill(id,val,col){
+  const s=data.skills.find(x=>x.id===id);if(s)s.pct=parseInt(val);
+  const el=document.getElementById('sp-'+id);if(el)el.textContent=val+'%';
+}
+function saveSkills(){save();closeModal('skill-modal');renderProgress();renderOverview();toast('Skill progress saved ✓','ok');}
+
+// ═══════════════════════════════════════
+// PHASE PICKER
+// ═══════════════════════════════════════
+function renderPhasePicker(){
+  const el=document.getElementById('phase-picker');
+  const names=['Foundation','Languages','Applied','Creative'];
+  el.innerHTML=['1','2','3','4'].map(n=>`
+    <div onclick="setPhase(${n})" style="padding:14px;margin-bottom:8px;border-radius:11px;
+      background:${data.currentPhase==n?'rgba(100,255,218,0.12)':'rgba(4,0,15,0.55)'};
+      border:1px solid ${data.currentPhase==n?'rgba(100,255,218,0.3)':'var(--border)'};
+      cursor:pointer;transition:all .2s;display:flex;align-items:center;gap:12px;">
+      <div style="width:36px;height:36px;border-radius:8px;background:${PHASE_HEX[n]+'22'};border:1px solid ${PHASE_HEX[n]+'44'};display:flex;align-items:center;justify-content:center;font-family:var(--ff-d);font-size:18px;color:${PHASE_HEX[n]}">${n}</div>
+      <div>
+        <div style="font-family:var(--ff-b);font-size:15px;font-weight:600;color:var(--white)">Phase ${n} — ${names[n-1]}</div>
+        <div style="font-family:var(--ff-m);font-size:8.5px;color:var(--muted)">
+          ${data.skills.filter(s=>s.phase==n).map(s=>s.name).join(' · ')}
+        </div>
+      </div>
+      ${data.currentPhase==n?'<span style="margin-left:auto;color:var(--ac);font-size:14px">✓</span>':''}
+    </div>`).join('');
+}
+function setPhase(n){
+  data.currentPhase=n;save();
+  closeModal('phase-modal');renderOverview();
+  toast(`Phase ${n} set as current ✓`,'ok');
+}
+
+// ═══════════════════════════════════════
+// REPORT
+// ═══════════════════════════════════════
+function renderReport(){
+  const period=document.getElementById('report-period')?.value||'month';
+  const now=new Date();let checkins,todos,label;
+  if(period==='week'){
+    const cut=new Date();cut.setDate(cut.getDate()-7);
+    checkins=data.checkins.filter(k=>new Date(k)>=cut);
+    todos=data.todos.filter(t=>new Date(t.date)>=cut);label='Last 7 Days';
+  }else if(period==='month'){
+    const pre=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+    checkins=data.checkins.filter(k=>k.startsWith(pre));
+    todos=data.todos.filter(t=>t.date.startsWith(pre));
+    label=new Date(now.getFullYear(),now.getMonth(),1).toLocaleDateString('en-GB',{month:'long',year:'numeric'});
+  }else{checkins=data.checkins;todos=data.todos;label='All Time';}
+  const done=todos.filter(t=>t.done).length,total=todos.length;
+  const streak=calcStreak();
+  const avgSkill=data.skills.length?Math.round(data.skills.reduce((a,s)=>a+s.pct,0)/data.skills.length):0;
+  document.getElementById('report-content').innerHTML=`
+    <div style="margin-bottom:16px;padding-bottom:14px;border-bottom:1px solid var(--border)">
+      <div style="font-family:var(--ff-d);font-size:22px;letter-spacing:.1em;color:var(--white)">BYTERAPTORSOLUTIONS</div>
+      <div style="font-family:var(--ff-b);font-size:13px;color:var(--dim);margin-top:3px">Learning Progress Report — ${label}</div>
+      <div style="font-family:var(--ff-m);font-size:9px;color:var(--muted);margin-top:3px">Generated: ${new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</div>
+    </div>
+    <div class="report-grid">
+      ${[['Study Days',checkins.length,'var(--ac)'],['Streak',streak+' days','var(--gold)'],['Tasks Done',done+'/'+total,'var(--purple)'],['Overall',avgSkill+'%','var(--red)']].map(([l,v,c])=>`
+        <div class="rstat">
+          <div class="rstat-lbl">${l}</div>
+          <div class="rstat-val" style="color:${c}">${v}</div>
+        </div>`).join('')}
+    </div>
+    <div style="margin-bottom:18px">
+      <div style="font-family:var(--ff-d);font-size:13px;letter-spacing:.08em;color:var(--white);margin-bottom:10px">PHASE BREAKDOWN</div>
+      <table class="rep-table">
+        <thead><tr><th>Phase</th><th>Skills</th><th>Progress</th></tr></thead>
+        <tbody>${[1,2,3,4].map(p=>{
+          const skills=data.skills.filter(s=>s.phase===p);
+          const avg=skills.length?Math.round(skills.reduce((a,s)=>a+s.pct,0)/skills.length):0;
+          const names=['Foundation','Languages','Applied','Creative'];
+          return`<tr>
+            <td style="color:${PHASE_HEX[p]}">Phase ${p} — ${names[p-1]}</td>
+            <td>${skills.map(s=>s.name).join(', ')}</td>
+            <td style="color:${PHASE_HEX[p]}">${avg}%</td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table>
+    </div>
+    <div>
+      <div style="font-family:var(--ff-d);font-size:13px;letter-spacing:.08em;color:var(--white);margin-bottom:10px">ALL SKILLS</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        ${data.skills.map(s=>{const c=PHASE_HEX[s.phase];return`
+          <div style="display:flex;align-items:center;gap:8px;padding:8px;border-radius:8px;background:rgba(4,0,15,0.4);border:1px solid var(--border)">
+            <div style="flex:1">
+              <div style="font-family:var(--ff-b);font-size:12px;color:var(--white);margin-bottom:3px">${s.name}</div>
+              <div class="prog-track"><div class="prog-fill" style="width:${s.pct}%;background:${c};"></div></div>
+            </div>
+            <div style="font-family:var(--ff-d);font-size:15px;color:${c};min-width:36px;text-align:right">${s.pct}%</div>
+          </div>`;}).join('')}
+      </div>
+    </div>
+    <div style="margin-top:18px;padding:12px;border-radius:10px;background:rgba(100,255,218,0.04);border:1px solid var(--border)">
+      <span style="font-family:var(--ff-m);font-size:9px;color:var(--muted)">ByteRaptor Solutions · Learning Dashboard · Linus Kimani Njumbi · Nakuru, Kenya</span>
+    </div>`;
+}
+
+// ═══════════════════════════════════════
+// EXPORT / IMPORT
+// ═══════════════════════════════════════
+function exportData(){
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+  a.download=`byteraptordash-${todayKey()}.json`;a.click();
+  toast('Data exported ✓','ok');
+}
+function importData(event){
+  const file=event.target.files[0];if(!file)return;
+  const reader=new FileReader();
+  reader.onload=e=>{
+    try{data={...DEFAULTS,...JSON.parse(e.target.result)};save();renderAll();toast('Data imported ✓','ok');}
+    catch(err){toast('Import failed — invalid file');}
+  };
+  reader.readAsText(file);event.target.value='';
+}
+
+// ═══════════════════════════════════════
+// PWA
+// ═══════════════════════════════════════
+let deferredPrompt=null;
+if('serviceWorker' in navigator){
+  window.addEventListener('load',()=>{
+    navigator.serviceWorker.register('sw.js')
+      .then(r=>console.log('[SW] Registered:',r.scope))
+      .catch(e=>console.warn('[SW]',e));
+  });
+}
+window.addEventListener('beforeinstallprompt',e=>{
+  e.preventDefault();deferredPrompt=e;
+  document.getElementById('ib').classList.add('show');
+});
+window.addEventListener('appinstalled',()=>{
+  deferredPrompt=null;hideIB();toast('Dashboard installed! 🦖','ok');
+});
+function doInstall(){
+  if(!deferredPrompt){toast('Open in Chrome to install.','warn');return;}
+  deferredPrompt.prompt();
+  deferredPrompt.userChoice.then(c=>{if(c.outcome==='accepted')toast('Installing…','ok');deferredPrompt=null;hideIB();});
+}
+function hideIB(){document.getElementById('ib').classList.remove('show');}
+
+// Network status
+window.addEventListener('online',()=>{});
+window.addEventListener('offline',()=>toast('Offline mode active — data saved locally','warn'));
+
+// ═══════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════
+function renderAll(){renderTodos();renderOverview();renderTimetable();renderCalendar();}
+load();renderAll();
+</script>
+</body>
+</html>
