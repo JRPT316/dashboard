@@ -23,11 +23,4 @@ A full-featured learning dashboard built as a Progressive Web App. Track your sk
 - Google Fonts: Bebas Neue, Space Mono, Barlow Condensed
 - Service Worker (Cache-First strategy)
 - localStorage for data persistence
-
-## Deploy to GitHub Pages
-1. Create repo named `dashboard` on GitHub
-2. Upload all files (index.html, sw.js, manifest.json, icons/, .nojekyll)
-3. Settings → Pages → Deploy from branch → main → / (root) → Save
-4. Open `https://jrpt316.github.io/dashboard` in Chrome → tap INSTALL
-
-**ByteRaptor Solutions · Linus Kimani Njumbi · Nakuru, Kenya · 2026**
+**ByteRaptor Solutions · Linus Kimani Njumbi · Kenya · 2026**
